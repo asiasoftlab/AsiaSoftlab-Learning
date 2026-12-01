@@ -4,28 +4,8 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import AiAssistant from "@/components/chat/AiAssistant";
-import {
-  Play,
-  Loader2,
-  PlayCircle,
-  Clock,
-  Users,
-  Star,
-  ArrowLeft,
-  Lock,
-  LayoutGrid,
-  ChevronLeft,
-  ChevronRight,
-  CheckCircle2,
-  BookOpen,
-  Layers,
-  FileText,
-  Download,
-  ArrowRight,
-  Award,
-  Eye,
-  Sparkles,
-} from "lucide-react";
+import {Play,Loader2,PlayCircle,Clock,Users,Star,ArrowLeft,Lock,LayoutGrid,ChevronLeft,
+  ChevronRight,CheckCircle2,BookOpen,Layers,FileText,Download,ArrowRight,Award,Eye,Sparkles,} from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import toast from "react-hot-toast";
@@ -33,7 +13,6 @@ import { useAuthStore } from "@/store/auth.store";
 import dynamic from "next/dynamic";
 import { CertificateModal, CertificateData } from "@/components/dashboard/CertificateModal";
 import { CertificateFeedbackModal } from "@/components/dashboard/CertificateFeedbackModal";
-
 import SecureVideoPlayer from "@/components/SecureVideoPlayer";
 
 // react-pdf uses browser-only Canvas APIs — must be loaded client-side only
@@ -65,7 +44,6 @@ export default function CourseDetailsPage() {
   const [viewerTitle, setViewerTitle] = useState("");
   const [isEnrolled, setIsEnrolled] = useState(false);
   const [checkingEnrollment, setCheckingEnrollment] = useState(false);
-  // Sequential Progress & Certificate State
   const [progress, setProgress] = useState<CourseProgressState | null>(null);
   const [completingLesson, setCompletingLesson] = useState(false);
   const [certificateData, setCertificateData] = useState<CertificateData | null>(null);
@@ -199,14 +177,24 @@ export default function CourseDetailsPage() {
     router.push(`/checkout?courseId=${id}`);
   };
 
+  const isIntroLesson = (lesson: any) =>
+    sortedLessons.length > 0 && Boolean(lesson?.id) && lesson.id === sortedLessons[0]?.id;
+
   const handleLessonClick = (lesson: any) => {
+    // First lesson (Introduction video) is freely watchable by everyone
+    if (isIntroLesson(lesson)) {
+      setActiveLesson(lesson);
+      return;
+    }
+
     if (!isAuthenticated) {
-      toast.error("Please log in to view lessons");
-      router.push(`/login?redirect=/courses/${id}`);
+      setActiveLesson(lesson);
+      toast.error("Please log in to access the rest of the course lessons");
       return;
     }
     if (!canAccessCourse) {
-      toast.error("Please enroll in this course to watch lessons");
+      setActiveLesson(lesson);
+      toast.error("Please enroll in this course to watch this lesson");
       return;
     }
 
@@ -325,10 +313,14 @@ export default function CourseDetailsPage() {
     }
   };
 
+  const isActiveIntroLesson = isIntroLesson(activeLesson);
+  const canWatchIntroVideo = isActiveIntroLesson && Boolean(activeLesson?.youtubeVideoId);
+
   const isCurrentLessonUnlocked =
     !canAccessCourse ||
     isAdminOrInstructor ||
     !progress ||
+    isActiveIntroLesson ||
     (activeLesson && progress.unlockedLessonIds?.includes(activeLesson.id));
 
   const isCurrentLessonCompleted =
@@ -348,44 +340,70 @@ export default function CourseDetailsPage() {
           {/* Main Content Area: Video Player & Description */}
           <div className="lg:col-span-2 space-y-4 sm:space-y-6">
             {/* Video Player */}
-            <div className="bg-black rounded-xl sm:rounded-2xl overflow-hidden shadow-xl aspect-video min-h-[240px] sm:min-h-0 relative">
+            <div className="bg-black rounded-xl sm:rounded-2xl overflow-hidden shadow-xl aspect-video relative">
               {checkingEnrollment ? (
                 <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 bg-slate-900 p-6 text-center">
                   <Loader2 className="h-10 w-10 animate-spin text-brand-500 mb-3" />
                   <p className="text-sm">Checking enrollment status...</p>
                 </div>
+              ) : canWatchIntroVideo ? (
+                <SecureVideoPlayer
+                  videoId={activeLesson.youtubeVideoId}
+                  title={activeLesson.title}
+                  onEnded={() => {
+                    if (
+                      isAuthenticated &&
+                      canAccessCourse &&
+                      activeLesson &&
+                      !progress?.completedLessonIds?.includes(activeLesson.id)
+                    ) {
+                      handleCompleteLesson(activeLesson.id, true);
+                    }
+                  }}
+                />
               ) : !isAuthenticated ? (
-                <div className="relative w-full h-full flex items-center justify-center md:justify-end text-center p-4 sm:p-6 md:pr-12 overflow-hidden">
+                <div className="relative w-full h-full flex items-center justify-center lg:justify-end text-center p-3 sm:p-6 lg:pr-10 overflow-hidden">
                   <Image
                     src="/Courses/course-locked-bg.png"
                     alt="Course Preview"
                     fill
                     sizes="(max-width: 1024px) 100vw, 66vw"
-                    className="object-cover object-center select-none"
+                    className="object-cover object-[25%_center] sm:object-center select-none"
                     priority
                   />
 
-                  <div className="relative z-10 flex flex-col items-center max-w-xs sm:max-w-sm w-full p-4 sm:px-7 sm:py-8 rounded-xl sm:rounded-2xl bg-slate-950/70 sm:bg-slate-950/40 backdrop-blur-md border border-white/20 shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
-                    <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-lg bg-white/15 backdrop-blur-md flex items-center justify-center mb-2 sm:mb-3.5 shadow-inner border border-white/25">
-                      <Lock className="h-5 w-5 sm:h-7 sm:w-7 text-red-400" />
+                  {/* Gentle gradient overlay so background image details remain visible */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent lg:bg-gradient-to-r lg:from-transparent lg:via-black/20 lg:to-black/60" />
+
+                  <div className="relative z-10 flex flex-col items-center max-w-[280px] xs:max-w-xs sm:max-w-sm w-full p-3 sm:p-6 rounded-xl sm:rounded-2xl bg-slate-950/60 backdrop-blur-md border border-white/20 shadow-[0_15px_35px_rgba(0,0,0,0.45)]">
+                    <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-lg bg-white/15 backdrop-blur-md flex items-center justify-center mb-2 sm:mb-3 shadow-inner border border-white/25">
+                      <Lock className="h-4 w-4 sm:h-6 sm:w-6 text-red-400" />
                     </div>
-                    <h3 className="text-base sm:text-xl md:text-2xl font-bold text-white mb-1 sm:mb-2 tracking-tight">
+                    <h3 className="text-sm sm:text-lg md:text-xl font-bold text-white mb-1 sm:mb-1.5 tracking-tight">
                       Member Access Only
                     </h3>
-                    <p className="text-[11px] sm:text-xs md:text-sm text-slate-200/90 mb-3 sm:mb-6 leading-relaxed line-clamp-2 sm:line-clamp-none">
+                    <p className="text-[11px] sm:text-xs text-slate-200/95 mb-2.5 sm:mb-5 leading-normal">
                       Please log in to your account to access the video lectures, documents, and
                       course syllabus.
                     </p>
                     <button
                       onClick={() => router.push(`/login?redirect=/courses/${id}`)}
-                      className="inline-flex items-center gap-1.5 sm:gap-2 bg-brand-600 hover:bg-brand-500 text-white px-5 sm:px-7 py-2.5 sm:py-3 rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold transition-all shadow-lg hover:shadow-brand-500/30 hover:scale-[1.02] active:scale-[0.98] cursor-pointer w-full justify-center"
+                      className="inline-flex items-center gap-1.5 bg-brand-600 hover:bg-brand-500 text-white px-4 sm:px-6 py-2 sm:py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-all shadow-md hover:shadow-brand-500/30 hover:scale-[1.02] active:scale-[0.98] cursor-pointer w-full justify-center"
                     >
-                      Log in to Watch <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                      Log in to Watch <ArrowRight className="h-3.5 w-3.5" />
                     </button>
+                    {sortedLessons[0]?.youtubeVideoId && !isActiveIntroLesson && (
+                      <button
+                        onClick={() => setActiveLesson(sortedLessons[0])}
+                        className="mt-2 inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition-colors cursor-pointer"
+                      >
+                        <PlayCircle className="h-3.5 w-3.5" /> Watch Free Introduction Video
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : !canAccessCourse ? (
-                <div className="relative w-full h-full overflow-hidden rounded-2xl">
+                <div className="relative w-full h-full overflow-hidden rounded-xl sm:rounded-2xl">
                   {/* Background Image */}
                   <Image
                     src="/Courses/course-locked-bg.png"
@@ -393,35 +411,43 @@ export default function CourseDetailsPage() {
                     fill
                     priority
                     sizes="100vw"
-                    className="absolute inset-0 w-full h-full object-cover object-center"
+                    className="absolute inset-0 w-full h-full object-cover object-[25%_center] sm:object-center"
                   />
 
-                  {/* Dark overlay */}
-                  <div className="absolute inset-0 bg-black/10" />
+                  {/* Gradient overlay */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent lg:bg-gradient-to-r lg:from-transparent lg:via-black/20 lg:to-black/60" />
 
                   {/* Locked Content */}
-                  <div className="absolute inset-0 z-10 flex items-center justify-center md:justify-end p-4 sm:p-6 md:pr-12">
-                    <div className="flex flex-col items-center max-w-xs sm:max-w-sm w-full p-4 sm:px-6 sm:py-7 rounded-xl bg-slate-950/70 sm:bg-slate-950/40 backdrop-blur-md border border-white/20 shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
-                      <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-lg bg-emerald-500/20 backdrop-blur-md flex items-center justify-center mb-2 sm:mb-3.5 border border-emerald-400/30">
-                        <Lock className="h-5 w-5 sm:h-7 sm:w-7 text-emerald-400" />
+                  <div className="absolute inset-0 z-10 flex items-center justify-center lg:justify-end text-center p-3 sm:p-6 lg:pr-10">
+                    <div className="flex flex-col items-center max-w-[280px] xs:max-w-xs sm:max-w-sm w-full p-3 sm:p-6 rounded-xl sm:rounded-2xl bg-slate-950/60 backdrop-blur-md border border-white/20 shadow-[0_15px_35px_rgba(0,0,0,0.45)]">
+                      <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-lg bg-emerald-500/20 backdrop-blur-md flex items-center justify-center mb-2 sm:mb-3 border border-emerald-400/30">
+                        <Lock className="h-4 w-4 sm:h-6 sm:w-6 text-emerald-400" />
                       </div>
 
-                      <h3 className="text-base sm:text-xl md:text-2xl font-bold text-white mb-1 sm:mb-2 tracking-tight">
+                      <h3 className="text-sm sm:text-lg md:text-xl font-bold text-white mb-1 sm:mb-1.5 tracking-tight">
                         Course Locked
                       </h3>
 
-                      <p className="text-[11px] sm:text-xs md:text-sm text-slate-200/90 mb-3 sm:mb-6 leading-relaxed text-center line-clamp-2 sm:line-clamp-none">
+                      <p className="text-[11px] sm:text-xs text-slate-200/95 mb-2.5 sm:mb-5 leading-normal">
                         You must enroll in this course to unlock and watch the video lessons and
                         access study materials.
                       </p>
 
                       <button
                         onClick={handleEnrollClick}
-                        className="inline-flex items-center gap-1.5 sm:gap-2 bg-brand-600 hover:bg-brand-500 text-white px-5 sm:px-7 py-2.5 sm:py-3 rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold transition-all shadow-lg hover:shadow-brand-500/30 hover:scale-[1.02] active:scale-[0.98] cursor-pointer w-full justify-center"
+                        className="inline-flex items-center gap-1.5 bg-brand-600 hover:bg-brand-500 text-white px-4 sm:px-6 py-2 sm:py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-all shadow-md hover:shadow-brand-500/30 hover:scale-[1.02] active:scale-[0.98] cursor-pointer w-full justify-center"
                       >
                         Enroll Now to Unlock
-                        <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                        <ArrowRight className="h-3.5 w-3.5" />
                       </button>
+                      {sortedLessons[0]?.youtubeVideoId && !isActiveIntroLesson && (
+                        <button
+                          onClick={() => setActiveLesson(sortedLessons[0])}
+                          className="mt-2 inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition-colors cursor-pointer"
+                        >
+                          <PlayCircle className="h-3.5 w-3.5" /> Watch Free Introduction Video
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -499,6 +525,38 @@ export default function CourseDetailsPage() {
               </div>
             )}
 
+            {/* Free Introduction Preview Bar (For Non-Enrolled / Public Visitors) */}
+            {!canAccessCourse && canWatchIntroVideo && activeLesson && (
+              <div className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                    <PlayCircle className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h4 className="font-bold text-slate-800 text-xs sm:text-sm truncate">
+                        {activeLesson.title}
+                      </h4>
+                      <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                        Free Intro
+                      </span>
+                    </div>
+                    <p className="text-[11px] sm:text-xs text-slate-500">
+                      {activeLesson.duration || "Introduction Video"}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={handleEnrollClick}
+                  className="inline-flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg shadow-xs cursor-pointer transition-all shrink-0"
+                >
+                  <span>{isAuthenticated ? "Enroll to Unlock Full Course" : "Log in & Enroll"}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             {/* Lesson Completion Action Bar */}
             {canAccessCourse && activeLesson && (
               <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
@@ -571,61 +629,61 @@ export default function CourseDetailsPage() {
             )}
 
             {/* Course Title & Meta */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-sm">
-              <div className="flex flex-wrap items-center gap-2 mb-3">
-                <span className="bg-emerald-50 text-emerald-600 px-2.5 py-1 rounded-md text-xs font-bold tracking-wide uppercase">
+            <div className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-5 md:p-6 shadow-xs sm:shadow-sm overflow-hidden">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-2 sm:mb-3">
+                <span className="bg-emerald-50 text-emerald-600 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-[10px] sm:text-xs font-bold tracking-wide uppercase">
                   {course.category || "Uncategorized"}
                 </span>
-                <span className="bg-brand-50 text-brand-600 px-2.5 py-1 rounded-md text-xs font-bold tracking-wide uppercase">
+                <span className="bg-brand-50 text-brand-600 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-[10px] sm:text-xs font-bold tracking-wide uppercase">
                   {course.level || "All Levels"}
                 </span>
               </div>
-              <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-slate-900 mb-3 sm:mb-4">
+              <h1 className="text-lg sm:text-2xl md:text-3xl font-bold text-slate-900 mb-2 sm:mb-4 break-words leading-tight">
                 {course.title}
               </h1>
 
-              <div className="flex flex-wrap items-center gap-3 sm:gap-6 text-xs sm:text-sm text-slate-600 pb-4 sm:pb-6 border-b border-slate-100">
-                <div className="flex items-center gap-2">
-                  <Star className="h-5 w-5 text-amber-400 fill-amber-400" />
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-6 text-[11px] sm:text-sm text-slate-600 pb-3 sm:pb-5 border-b border-slate-100">
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <Star className="h-4 w-4 sm:h-5 sm:w-5 text-amber-400 fill-amber-400 shrink-0" />
                   <span className="font-semibold text-slate-800">
                     {(course.averageRating || 0).toFixed(1)}
                   </span>
                   <span>({course.ratingCount || 0} reviews)</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Users className="h-5 w-5 text-slate-400" />
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <Users className="h-4 w-4 sm:h-5 sm:w-5 text-slate-400 shrink-0" />
                   <span>{course.enrollmentCount || 0} Enrolled</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Clock className="h-5 w-5 text-slate-400" />
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <Clock className="h-4 w-4 sm:h-5 sm:w-5 text-slate-400 shrink-0" />
                   <span>{course.totalDuration || "TBD"}</span>
                 </div>
               </div>
 
-              <div className="pt-6">
-                <h3 className="text-lg font-bold text-slate-800 mb-3">About this course</h3>
-                <p className="text-slate-600 leading-relaxed whitespace-pre-wrap">
+              <div className="pt-3.5 sm:pt-6">
+                <h3 className="text-base sm:text-lg font-bold text-slate-800 mb-1.5 sm:mb-3">About this course</h3>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed whitespace-pre-wrap break-words">
                   {course.description}
                 </p>
               </div>
 
               {/* Supporting Documents (Visible only to enrolled students / admins) */}
               {canAccessCourse && activeLesson?.documents && activeLesson.documents.length > 0 && (
-                <div className="pt-8 mt-8 border-t border-slate-100">
-                  <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-                    <FileText className="w-5 h-5 text-brand-600" />
+                <div className="pt-5 sm:pt-8 mt-5 sm:mt-8 border-t border-slate-100">
+                  <h3 className="text-base sm:text-lg font-bold text-slate-800 mb-3 sm:mb-4 flex items-center gap-2">
+                    <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-brand-600" />
                     Supporting Documents for {activeLesson.title}
                   </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3">
                     {activeLesson.documents.map((doc: any) => (
                       <button
                         key={doc.id}
                         onClick={() => handleDocumentClick(doc)}
-                        className="flex items-center gap-3 p-4 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-brand-300 transition-all text-left cursor-pointer group"
+                        className="flex items-center gap-2.5 sm:gap-3 p-3 sm:p-4 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-brand-300 transition-all text-left cursor-pointer group"
                       >
                         {doc.fileType === "application/pdf" ? (
                           <svg
-                            className="w-10 h-10 text-red-500 shrink-0"
+                            className="w-8 h-8 sm:w-10 sm:h-10 text-red-500 shrink-0"
                             viewBox="0 0 384 512"
                             fill="currentColor"
                             xmlns="http://www.w3.org/2000/svg"
@@ -633,13 +691,13 @@ export default function CourseDetailsPage() {
                             <path d="M181.9 256.1c-5-16-4.9-46.9-2-46.9 8.4 0 7.6 36.9 2 46.9zm-1.7 47.2c-7.7 20.2-17.3 43.3-28.4 62.7 18.3-7 39-17.2 62.9-21.9-12.7-9.6-24.9-23.4-34.5-40.8zM86.1 428.1c0 .8 13.2-5.4 34.9-40.2-6.7 6.3-29.1 24.5-34.9 40.2zM248 160h136v328c0 13.3-10.7 24-24 24H24c-13.3 0-24-10.7-24-24V24C0 10.7 10.7 0 24 0h200v136c0 13.2 10.8 24 24 24zm-8 171.8c-20-12.2-33.3-29-42.7-53.8 4.5-18.5 11.6-46.6 6.2-64.2-4.7-29.4-42.4-26.5-47.8-6.8-5 18.3-.4 44.1 8.1 77-11.6 27.6-28.7 64.6-40.8 85.8-.1 0-.1.1-.2.1-27.1 13.9-73.6 44.5-54.5 68 5.6 6.9 16 10 21.5 10 17.9 0 35.7-18 61.1-61.8 25.8-8.5 54.1-19.1 79-23.2 21.7 11.8 47.1 19.5 64 19.5 29.2 0 31.2-32 19.7-43.4-13.9-13.6-54.3-9.7-73.6-7.2zM377 105L279 7c-4.5-4.5-10.6-7-17-7h-6v128h128v-6.1c0-6.3-2.5-12.4-7-16.9zm-74.1 255.3c4.1-2.7-2.5-11.9-42.8-9 37.1 15.8 42.8 9 42.8 9z" />
                           </svg>
                         ) : (
-                          <Download className="w-10 h-10 text-slate-500 shrink-0" />
+                          <Download className="w-8 h-8 sm:w-10 sm:h-10 text-slate-500 shrink-0" />
                         )}
                         <div className="flex-1 truncate">
-                          <h4 className="font-semibold text-slate-800 text-sm truncate">
+                          <h4 className="font-semibold text-slate-800 text-xs sm:text-sm truncate">
                             {doc.title}
                           </h4>
-                          <p className="text-xs text-slate-500 mt-0.5">
+                          <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5">
                             {doc.fileType === "application/pdf" ? "Secure View" : "Download"}
                           </p>
                         </div>
@@ -650,18 +708,18 @@ export default function CourseDetailsPage() {
               )}
 
               {/* Course Overview / What You'll Learn */}
-              <div className="pt-8 mt-8 border-t border-slate-100">
-                <h3 className="text-lg font-bold text-slate-800 mb-4">What You'll Learn</h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="pt-5 sm:pt-8 mt-5 sm:mt-8 border-t border-slate-100">
+                <h3 className="text-base sm:text-lg font-bold text-slate-800 mb-2.5 sm:mb-4">What You'll Learn</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-4">
                   {course.learningObjectives && course.learningObjectives.length > 0 ? (
                     course.learningObjectives.map((item: string, idx: number) => (
-                      <div key={idx} className="flex items-start gap-3">
-                        <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
-                        <span className="text-sm text-slate-600 leading-relaxed">{item}</span>
+                      <div key={idx} className="flex items-start gap-2.5">
+                        <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-500 shrink-0 mt-0.5" />
+                        <span className="text-xs sm:text-sm text-slate-600 leading-relaxed">{item}</span>
                       </div>
                     ))
                   ) : (
-                    <div className="text-sm text-slate-500 italic col-span-2">
+                    <div className="text-xs sm:text-sm text-slate-500 italic col-span-2">
                       No learning objectives specified for this course.
                     </div>
                   )}
@@ -671,15 +729,15 @@ export default function CourseDetailsPage() {
           </div>
 
           {/* Sidebar: Lessons List & Purchase Info */}
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6">
             {/* Action Card */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-sm">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="text-3xl font-bold text-emerald-600">₹{course.price || 0}</div>
+            <div className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-6 shadow-xs sm:shadow-sm">
+              <div className="flex items-center gap-2.5 sm:gap-3 mb-4 sm:mb-6">
+                <div className="text-2xl sm:text-3xl font-bold text-emerald-600">₹{course.price || 0}</div>
                 {course.originalPrice && course.originalPrice > course.price && (
                   <>
-                    <div className="text-lg text-slate-400 line-through">₹{course.originalPrice}</div>
-                    <div className="bg-rose-50 text-rose-800 text-xs font-bold px-2.5 py-1 rounded-md">
+                    <div className="text-base sm:text-lg text-slate-400 line-through">₹{course.originalPrice}</div>
+                    <div className="bg-rose-50 text-rose-800 text-[10px] sm:text-xs font-bold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md">
                       {Math.round(
                         ((course.originalPrice - course.price) / course.originalPrice) * 100
                       )}
@@ -690,7 +748,7 @@ export default function CourseDetailsPage() {
               </div>
               <button
                 onClick={handleEnrollClick}
-                className={`flex items-center justify-center gap-2 w-full font-bold py-3.5 rounded-xl shadow-lg hover:shadow-xl transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-2 w-full font-bold py-2.5 sm:py-3.5 rounded-lg sm:rounded-xl text-xs sm:text-sm shadow-md sm:shadow-lg hover:shadow-xl transition-all cursor-pointer ${
                   isEnrolled
                     ? "bg-emerald-600 hover:bg-emerald-700 text-white"
                     : "bg-brand-600 hover:bg-brand-700 text-white"
@@ -707,25 +765,25 @@ export default function CourseDetailsPage() {
                 )}
               </button>
 
-              <div className="mt-6 space-y-3">
-                <p className="text-sm font-bold text-slate-800">This course includes:</p>
-                <ul className="text-sm text-slate-600 space-y-3">
-                  <li className="flex items-center gap-3">
-                    <PlayCircle className="h-4 w-4 text-brand-500" /> {course.totalDuration || "TBD"} on-demand video
+              <div className="mt-4 sm:mt-6 space-y-2.5 sm:space-y-3">
+                <p className="text-xs sm:text-sm font-bold text-slate-800">This course includes:</p>
+                <ul className="text-xs sm:text-sm text-slate-600 space-y-2 sm:space-y-3">
+                  <li className="flex items-center gap-2.5">
+                    <PlayCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-brand-500 shrink-0" /> {course.totalDuration || "TBD"} on-demand video
                   </li>
-                  <li className="flex items-center gap-3">
-                    <Clock className="h-4 w-4 text-brand-500" /> Full lifetime access
+                  <li className="flex items-center gap-2.5">
+                    <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-brand-500 shrink-0" /> Full lifetime access
                   </li>
-                  <li className="flex items-center gap-3">
-                    <Award className="h-4 w-4 text-brand-500" /> Certificate upon 100% completion
+                  <li className="flex items-center gap-2.5">
+                    <Award className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-brand-500 shrink-0" /> Certificate upon 100% completion
                   </li>
-                  <li className="flex items-center gap-3">
-                    <Users className="h-4 w-4 text-brand-500" /> Community discussions
+                  <li className="flex items-center gap-2.5">
+                    <Users className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-brand-500 shrink-0" /> Community discussions
                   </li>
                 </ul>
               </div>
 
-              <p className="text-xs text-center text-slate-500 mt-6 pt-4 border-t border-slate-100">
+              <p className="text-[11px] sm:text-xs text-center text-slate-500 mt-4 sm:mt-6 pt-3 sm:pt-4 border-t border-slate-100">
                 30-Day Money-Back Guarantee
               </p>
             </div>
@@ -733,7 +791,7 @@ export default function CourseDetailsPage() {
             {/* Course Certificate Access Card (For Enrolled Students) */}
             {canAccessCourse && (
               <div
-                className={`rounded-xl border p-4.5 shadow-xs transition-all ${
+                className={`rounded-xl border p-3.5 sm:p-4.5 shadow-xs transition-all ${
                   progress?.isCompleted
                     ? "bg-gradient-to-br from-amber-50 to-emerald-50 border-amber-300"
                     : "bg-white border-slate-200"
@@ -793,21 +851,21 @@ export default function CourseDetailsPage() {
             )}
 
             {/* Course Content / Curriculum Sidebar */}
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm flex flex-col max-h-[500px] lg:max-h-none lg:h-[calc(100vh-18rem)] lg:sticky lg:top-24">
-              <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50 shrink-0">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs sm:shadow-sm flex flex-col max-h-[420px] sm:max-h-[500px] lg:max-h-none lg:h-[calc(100vh-18rem)] lg:sticky lg:top-24">
+              <div className="px-3.5 sm:px-5 py-2.5 sm:py-3.5 border-b border-slate-100 bg-slate-50 shrink-0">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 sm:gap-2">
                     <svg
-                      className="w-4 h-4 text-brand-500 shrink-0"
+                      className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-500 shrink-0"
                       xmlns="http://www.w3.org/2000/svg"
                       viewBox="0 0 24 24"
                       fill="currentColor"
                     >
                       <polygon points="5,3 19,12 5,21" />
                     </svg>
-                    <h3 className="font-bold text-slate-800 text-sm">Course Syllabus</h3>
+                    <h3 className="font-bold text-slate-800 text-xs sm:text-sm">Course Syllabus</h3>
                   </div>
-                  <span className="text-xs text-slate-500 font-medium">
+                  <span className="text-[11px] sm:text-xs text-slate-500 font-medium">
                     {canAccessCourse && progress
                       ? `${progress.completedLessonIds.length}/${sortedLessons.length} Done`
                       : `${sortedLessons.length} lessons`}
@@ -815,14 +873,14 @@ export default function CourseDetailsPage() {
                 </div>
 
                 {canAccessCourse && progress && (
-                  <div className="mt-2.5">
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium mb-1">
+                  <div className="mt-2 sm:mt-2.5">
+                    <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-slate-500 font-medium mb-1">
                       <span>Sequential Progress</span>
                       <span className="font-bold text-emerald-600">
                         {progress.progressPercentage}%
                       </span>
                     </div>
-                    <div className="w-full bg-slate-200/70 h-1.5 rounded-full overflow-hidden">
+                    <div className="w-full bg-slate-200/70 h-1 sm:h-1.5 rounded-full overflow-hidden">
                       <div
                         className="bg-emerald-500 h-full rounded-full transition-all duration-500 ease-out"
                         style={{ width: `${progress.progressPercentage}%` }}
@@ -832,42 +890,45 @@ export default function CourseDetailsPage() {
                 )}
               </div>
 
-              <div className="overflow-y-auto flex-1 p-2">
+              <div className="overflow-y-auto flex-1 p-1.5 sm:p-2 divide-y divide-slate-50 sm:divide-y-0">
                 {sortedLessons.length === 0 ? (
-                  <div className="p-4 text-center text-slate-500 text-sm">
+                  <div className="p-4 text-center text-slate-500 text-xs sm:text-sm">
                     No lessons available yet.
                   </div>
                 ) : (
                   sortedLessons.map((lesson: any, index: number) => {
+                    const isIntro = index === 0;
                     const isLessonCompleted =
                       canAccessCourse && progress?.completedLessonIds?.includes(lesson.id);
                     const isLessonUnlocked = !canAccessCourse
-                      ? false
+                      ? isIntro
                       : isAdminOrInstructor
                       ? true
                       : progress
                       ? progress.unlockedLessonIds?.includes(lesson.id)
-                      : index === 0;
-                    const isLocked = canAccessCourse && !isLessonUnlocked;
-                    const isActive = canAccessCourse && activeLesson?.id === lesson.id;
+                      : isIntro;
+                    const isLocked = !isLessonUnlocked;
+                    const isActive = activeLesson?.id === lesson.id;
 
                     return (
                       <button
                         key={lesson.id}
                         onClick={() => handleLessonClick(lesson)}
-                        disabled={isLocked}
-                        className={`w-full text-left p-3 rounded-lg transition-all flex items-start gap-3 mb-1.5 ${
+                        disabled={canAccessCourse && isLocked}
+                        className={`w-full text-left p-2.5 sm:p-3 rounded-lg transition-all flex items-start gap-2.5 sm:gap-3 mb-1 sm:mb-1.5 ${
                           isActive
                             ? "bg-brand-50 border border-brand-200 shadow-xs cursor-pointer"
                             : isLocked
-                            ? "bg-slate-50/60 border border-transparent opacity-60 cursor-not-allowed"
+                            ? canAccessCourse
+                              ? "bg-slate-50/60 border border-transparent opacity-60 cursor-not-allowed"
+                              : "bg-slate-50/60 border border-transparent opacity-75 hover:opacity-100 hover:bg-slate-100/70 cursor-pointer"
                             : isLessonCompleted
                             ? "bg-emerald-50/40 hover:bg-emerald-50/80 border border-transparent cursor-pointer"
                             : "hover:bg-slate-50 border border-transparent cursor-pointer"
                         }`}
                       >
                         <div
-                          className={`mt-0.5 shrink-0 h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
+                          className={`mt-0.5 shrink-0 h-5 w-5 sm:h-6 sm:w-6 rounded-full flex items-center justify-center text-[10px] sm:text-xs font-bold transition-all ${
                             isLessonCompleted
                               ? "bg-emerald-600 text-white shadow-xs"
                               : isActive
@@ -878,9 +939,9 @@ export default function CourseDetailsPage() {
                           }`}
                         >
                           {isLessonCompleted ? (
-                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <CheckCircle2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                           ) : isLocked ? (
-                            <Lock className="h-3 w-3" />
+                            <Lock className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
                           ) : (
                             index + 1
                           )}
@@ -901,24 +962,28 @@ export default function CourseDetailsPage() {
                             {lesson.title}
                           </div>
 
-                          <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1.5">
-                            <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                          <div className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 sm:mt-1 flex items-center gap-1.5">
+                            <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-slate-400 shrink-0" />
                             <span>{lesson.duration || "Video"}</span>
 
                             {isLessonCompleted ? (
-                              <span className="ml-auto text-[9px] uppercase font-bold tracking-wider text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
-                                <CheckCircle2 className="w-2.5 h-2.5" /> Done
+                              <span className="ml-auto text-[8px] sm:text-[9px] uppercase font-bold tracking-wider text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
+                                <CheckCircle2 className="w-2 sm:w-2.5 h-2 sm:h-2.5" /> Done
                               </span>
                             ) : isLocked ? (
-                              <span className="ml-auto text-[9px] uppercase font-bold tracking-wider text-slate-500 bg-slate-200 px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
-                                <Lock className="w-2.5 h-2.5" /> Locked
+                              <span className="ml-auto text-[8px] sm:text-[9px] uppercase font-bold tracking-wider text-slate-500 bg-slate-200 px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
+                                <Lock className="w-2 sm:w-2.5 h-2 sm:h-2.5" /> Locked
                               </span>
                             ) : isActive ? (
-                              <span className="ml-auto text-[9px] uppercase font-bold tracking-wider text-brand-700 bg-brand-100 px-1.5 py-0.5 rounded-full">
+                              <span className="ml-auto text-[8px] sm:text-[9px] uppercase font-bold tracking-wider text-brand-700 bg-brand-100 px-1.5 py-0.5 rounded-full">
                                 Playing
                               </span>
+                            ) : !canAccessCourse && isIntro ? (
+                              <span className="ml-auto text-[8px] sm:text-[9px] uppercase font-bold tracking-wider text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-full">
+                                Free Intro
+                              </span>
                             ) : (
-                              <span className="ml-auto text-[9px] uppercase font-bold tracking-wider text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded-full">
+                              <span className="ml-auto text-[8px] sm:text-[9px] uppercase font-bold tracking-wider text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded-full">
                                 Ready
                               </span>
                             )}
@@ -934,60 +999,66 @@ export default function CourseDetailsPage() {
         </div>
 
         {/* Recommended for you Section */}
-        <div className="mt-12 sm:mt-16 md:mt-20 border-t border-slate-200 pt-8 sm:pt-12 md:pt-16 mb-8">
-          <div className="flex items-center justify-between mb-6 sm:mb-8">
-            <h2 className="text-xl sm:text-2xl font-bold text-slate-900">Recommended for you</h2>
+        <div className="mt-8 sm:mt-14 md:mt-16 border-t border-slate-200 pt-6 sm:pt-10 mb-8">
+          <div className="flex items-center justify-between mb-4 sm:mb-6">
+            <h2 className="text-lg sm:text-2xl font-bold text-slate-900">Recommended for you</h2>
             <Link
               href="/courses"
-              className="text-brand-500 font-semibold text-xs sm:text-sm hover:text-brand-600"
+              className="text-brand-600 font-semibold text-xs sm:text-sm hover:text-brand-700"
             >
               See all
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 relative cursor-pointer">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-5">
             {[1, 2, 3, 4].map((item) => (
               <div
                 key={item}
-                className="bg-white rounded-xl p-4 shadow-sm border border-slate-100 flex flex-col hover:shadow-md transition-shadow"
+                className="bg-white rounded-lg sm:rounded-xl p-2.5 sm:p-3.5 shadow-xs border border-slate-100 flex flex-col hover:shadow-md transition-shadow cursor-pointer group"
               >
-                <div className="relative h-40 w-full rounded-xl overflow-hidden mb-4">
-                  <img src="/Home/College.webp" alt="Course" className="object-cover w-full h-full" />
+                <div className="relative h-24 xs:h-28 sm:h-36 w-full rounded-md sm:rounded-lg overflow-hidden mb-2 sm:mb-3">
+                  <img
+                    src="/Home/College.webp"
+                    alt="Course"
+                    className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-300"
+                  />
                 </div>
 
-                <div className="flex items-center justify-between text-xs text-slate-400 font-medium mb-3 px-1">
-                  <div className="flex items-center gap-1.5">
-                    <LayoutGrid className="w-4 h-4 text-slate-300" />
-                    Design
+                <div className="flex items-center justify-between text-[10px] sm:text-xs text-slate-400 font-medium mb-1.5 sm:mb-2">
+                  <div className="flex items-center gap-1">
+                    <LayoutGrid className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-300 shrink-0" />
+                    <span className="truncate">Design</span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <Clock className="w-4 h-4 text-slate-300" />
-                    3 Month
+                  <div className="flex items-center gap-1">
+                    <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-300 shrink-0" />
+                    <span>3 Mo</span>
                   </div>
                 </div>
 
-                <h3 className="font-bold text-slate-900 mb-2 px-1 text-[15px] leading-tight">
-                  AWS Certified solutions Architect
+                <h3 className="font-bold text-slate-900 mb-1 text-xs sm:text-sm leading-snug line-clamp-2">
+                  AWS Certified Solutions Architect
                 </h3>
 
-                <p className="text-slate-500 text-xs leading-relaxed mb-6 px-1 line-clamp-3 flex-1">
+                <p className="text-slate-500 text-[11px] sm:text-xs leading-relaxed mb-3 line-clamp-2 hidden sm:block">
                   Comprehensive training in cloud architecture, DevOps, and deployment workflows.
                 </p>
 
-                <div className="flex items-center justify-between px-1 pt-4 border-t border-slate-50 mt-auto">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-full overflow-hidden relative">
+                <div className="flex items-center justify-between pt-2 sm:pt-3 border-t border-slate-50 mt-auto">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full overflow-hidden relative shrink-0">
                       <img
                         src="/Home/hari-crop.jpeg"
                         alt="Instructor"
                         className="object-cover w-full h-full"
                       />
                     </div>
-                    <span className="text-xs font-bold text-slate-700">Hrishikesh</span>
+                    <span className="text-[10px] sm:text-xs font-semibold text-slate-700 truncate">
+                      Hrishikesh
+                    </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-400 line-through">₹10,000</span>
-                    <span className="font-bold text-brand-500 text-sm">₹8,000</span>
+                  <div className="flex items-baseline gap-1 shrink-0 ml-1">
+                    <span className="text-[10px] sm:text-xs text-slate-400 line-through">₹10k</span>
+                    <span className="font-bold text-brand-600 text-xs sm:text-sm">₹8,000</span>
                   </div>
                 </div>
               </div>
@@ -995,12 +1066,12 @@ export default function CourseDetailsPage() {
           </div>
 
           {/* Carousel Arrows */}
-          <div className="flex justify-end gap-2 mt-8">
-            <button className="w-8 h-8 rounded bg-brand-400/40 hover:bg-brand-400 text-white flex items-center justify-center transition-colors">
-              <ChevronLeft className="w-5 h-5" />
+          <div className="flex justify-end gap-2 mt-4 sm:mt-6">
+            <button className="w-7 h-7 sm:w-8 sm:h-8 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer">
+              <ChevronLeft className="w-4 h-4" />
             </button>
-            <button className="w-8 h-8 rounded bg-brand-400 hover:bg-brand-500 text-white flex items-center justify-center transition-colors">
-              <ChevronRight className="w-5 h-5" />
+            <button className="w-7 h-7 sm:w-8 sm:h-8 rounded bg-brand-600 hover:bg-brand-700 text-white flex items-center justify-center transition-colors cursor-pointer">
+              <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         </div>

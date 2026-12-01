@@ -5,14 +5,33 @@ import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/auth.store';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Menu, X, BookOpen, Search, ChevronDown, Compass } from 'lucide-react';
+import { Menu, X, Search, ChevronDown } from 'lucide-react';
 import { api } from '@/lib/api';
 import toast from 'react-hot-toast';
+
+function BookIcon({ className = 'h-5 w-5' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+      <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+    </svg>
+  );
+}
+
+function CompassIcon({ className = 'h-4 w-4' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+    </svg>
+  );
+}
 
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { isAuthenticated, user, logout } = useAuthStore();
+  const [mounted, setMounted] = React.useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = React.useState(false);
   const [isExploreOpen, setIsExploreOpen] = React.useState(false);
@@ -24,6 +43,10 @@ export function Navbar() {
   const exploreRef = React.useRef<HTMLDivElement>(null);
   const mobileSearchRef = React.useRef<HTMLDivElement>(null);
   const mobileInputRef = React.useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Auto-close open menus on route change
   React.useEffect(() => {
@@ -260,7 +283,7 @@ export function Navbar() {
                             className="h-full w-full object-cover"
                           />
                         ) : (
-                          <BookOpen className="h-5 w-5 text-brand-600" />
+                          <BookIcon className="h-5 w-5 text-brand-600" />
                         )}
                       </div>
                       <div className="flex-1 min-w-0 text-left">
@@ -318,7 +341,9 @@ export function Navbar() {
 
         {/* Desktop Auth Buttons (Visible on lg and above) */}
         <div className="hidden lg:flex items-center space-x-2.5 ml-auto">
-          {!isAuthenticated ? (
+          {!mounted ? (
+            <div className="h-9 w-24" />
+          ) : !isAuthenticated ? (
             <>
               <Link
                 href="/login"
@@ -465,7 +490,7 @@ export function Navbar() {
                           className="h-full w-full object-cover"
                         />
                       ) : (
-                        <BookOpen className="h-4 w-4 text-brand-600" />
+                        <BookIcon className="h-4 w-4 text-brand-600" />
                       )}
                     </div>
                     <div className="flex-1 min-w-0 text-left">
@@ -537,7 +562,7 @@ export function Navbar() {
             {/* Mobile Explore by Category */}
             <div>
               <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5 px-1">
-                <Compass className="h-3.5 w-3.5 text-brand-600" />
+                <CompassIcon className="h-3.5 w-3.5 text-brand-600" />
                 <span>Explore Categories</span>
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -592,7 +617,9 @@ export function Navbar() {
             <hr className="border-slate-100" />
 
             {/* Mobile Auth Actions */}
-            {!isAuthenticated ? (
+            {!mounted ? (
+              <div className="h-10" />
+            ) : !isAuthenticated ? (
               <div className="flex flex-col sm:flex-row gap-2 pt-1">
                 <Link
                   href="/login"

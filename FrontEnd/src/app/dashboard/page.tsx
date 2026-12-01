@@ -46,9 +46,9 @@ export default function DashboardPage() {
   }, []);
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-6 pb-6 w-full">
+    <div className="flex flex-col gap-5 sm:gap-6 pb-8 w-full">
       {/* Summary Cards Section */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-3 w-full">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 w-full">
         <SummaryCard
           title="Courses Enrolled"
           value={activeCourses.length.toString()}
@@ -69,15 +69,17 @@ export default function DashboardPage() {
           actionText="View all"
           actionHref="/dashboard/courses"
         />
-        <SummaryCard
-          title="Complete your profile"
-          value=""
-          actionText="Update Profile"
-          actionHref="/dashboard/profile"
-        />
+        <div className="col-span-2 sm:col-span-1 flex">
+          <SummaryCard
+            title="Complete your profile"
+            value=""
+            actionText="Update Profile"
+            actionHref="/dashboard/profile"
+          />
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 sm:gap-5 w-full">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 w-full">
         {/* Main Left Column (2/3 width on large screens) */}
         <div className="lg:col-span-2 flex flex-col gap-4 sm:gap-5 min-w-0">
 

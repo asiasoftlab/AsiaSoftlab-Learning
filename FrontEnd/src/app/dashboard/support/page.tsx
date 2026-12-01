@@ -49,13 +49,13 @@ export default function SupportPage() {
             </div>
 
             <div className="relative flex items-center w-full max-w-lg">
-                <Search className="absolute left-4 w-5 h-5 text-slate-400" />
+                <Search className="absolute left-3.5 w-5 h-5 text-slate-400" />
                 <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search for articles, tutorials, or FAQs..."
-                    className="w-full pl-16 pr-4 py-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all outline-none text-slate-700 placeholder:text-slate-400 shadow-sm"
+                    className="w-full pl-11 pr-4 py-2.5 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all outline-none text-slate-700 placeholder:text-slate-400 shadow-sm"
                 />
             </div>
 

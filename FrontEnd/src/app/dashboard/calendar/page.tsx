@@ -14,6 +14,7 @@ interface Event {
 }
 
 export default function CalendarPage() {
+  const [mounted, setMounted] = useState(false);
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [events, setEvents] = useState<Event[]>([]);
@@ -39,6 +40,7 @@ export default function CalendarPage() {
   };
 
   useEffect(() => {
+    setMounted(true);
     fetchEvents();
   }, []);
 
@@ -230,19 +232,19 @@ export default function CalendarPage() {
   }
 
   return (
-    <div className="flex flex-col lg:flex-row gap-8 pb-12 relative">
+    <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 pb-8 sm:pb-12 relative">
 
       {/* Main Calendar Area */}
-      <div className="flex-1 flex flex-col gap-6">
+      <div className="flex-1 flex flex-col gap-6 min-w-0">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900 flex items-center gap-3">
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 flex items-center gap-3">
               Calendar
             </h1>
-            <p className="text-slate-500 mt-1">Track your classes, courses, and events.</p>
+            <p className="text-sm sm:text-base text-slate-500 mt-1">Track your classes, courses, and events.</p>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               onClick={openNewEventModal}
               className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors cursor-pointer"
@@ -260,7 +262,7 @@ export default function CalendarPage() {
                 title="Return to Today"
                 className="px-4 py-1.5 text-sm font-semibold text-slate-800 hover:bg-slate-100 rounded-md transition-colors min-w-[160px] text-center"
               >
-                {currentMonth === new Date().getMonth() && currentYear === new Date().getFullYear()
+                {mounted && currentMonth === new Date().getMonth() && currentYear === new Date().getFullYear()
                   ? `Today: ${new Date().getDate()} ${monthNames[new Date().getMonth()]}, ${new Date().getFullYear()}`
                   : `${monthNames[currentMonth]} ${currentYear}`}
               </button>
@@ -355,7 +357,7 @@ export default function CalendarPage() {
 
       {/* Add/Edit Event Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
             <div className="flex items-center justify-between p-4 border-b border-slate-100">
               <h3 className="text-lg font-semibold text-slate-900">

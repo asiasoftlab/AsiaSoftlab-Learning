@@ -57,14 +57,14 @@ export function DashboardSidebar({ onClose, isMobile }: DashboardSidebarProps) {
           : "w-56 xl:w-64 hidden lg:flex fixed inset-y-0 z-40"
       }`}
     >
-      <div className="h-13 sm:h-16 flex items-center justify-between px-4 border-b border-slate-200 shrink-0">
-        <Link href="/" onClick={handleNavClick} className="flex items-center gap-2">
+      <div className="h-16 sm:h-20 flex items-center justify-between px-4 border-b border-slate-200 shrink-0">
+        <Link href="/" onClick={handleNavClick} className="flex items-center gap-2 focus:outline-none">
           <Image
             src="/Home/logo_ASVA.png"
             alt="AsiaSoftlab Virtual Academy Logo"
-            width={200}
-            height={36}
-            className="h-7 sm:h-8 w-auto object-contain"
+            width={240}
+            height={100}
+            className="h-14 sm:h-16 w-auto max-w-[175px] xl:max-w-[205px] object-contain"
             priority
           />
         </Link>

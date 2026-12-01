@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuthStore } from "@/store/auth.store";
 import { User, Mail, Shield, Bell, Save, Camera, MapPin, Building, Smartphone, Calendar, GraduationCap, Map, Home } from "lucide-react";
 import toast from "react-hot-toast";
@@ -9,7 +9,7 @@ export default function ProfilePage() {
   const { user } = useAuthStore();
   const [activeTab, setActiveTab] = useState("personal");
   
-  // Dummy state for form (in a real app, this would be initialized from the user object and saved to the backend)
+  // State for form
   const [formData, setFormData] = useState({
     displayName: user?.displayName || "",
     email: user?.email || "",
@@ -25,6 +25,18 @@ export default function ProfilePage() {
     yearOfPassout: "",
     role: user?.role || "Student"
   });
+
+  // Sync state if user loads after mount
+  useEffect(() => {
+    if (user) {
+      setFormData((prev) => ({
+        ...prev,
+        displayName: prev.displayName || user.displayName || "",
+        email: prev.email || user.email || "",
+        role: user.role || prev.role,
+      }));
+    }
+  }, [user]);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,21 +108,21 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="flex flex-col gap-8 pb-12">
-      <div className="flex flex-col gap-4">
-        <h1 className="text-3xl font-bold text-slate-900 flex items-center gap-3">
+    <div className="flex flex-col gap-6 sm:gap-8 pb-8 sm:pb-12">
+      <div className="flex flex-col gap-2 sm:gap-4">
+        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 flex items-center gap-3">
           My Profile
         </h1>
-        <p className="text-slate-500">Manage your profile and settings.</p>
+        <p className="text-sm sm:text-base text-slate-500">Manage your profile and settings.</p>
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-8">
+      <div className="flex flex-col lg:flex-row gap-6 lg:gap-8">
         
         {/* Left Column: Sidebar & Profile Card */}
         <div className="w-full lg:w-1/3 flex flex-col gap-6">
           
           {/* Profile Card */}
-          <div className="bg-white p-8 rounded-xl border border-slate-200 shadow-sm flex flex-col items-center text-center relative overflow-hidden">
+          <div className="bg-white p-6 sm:p-8 rounded-xl border border-slate-200 shadow-sm flex flex-col items-center text-center relative overflow-hidden">
             <div className="absolute top-0 left-0 w-full h-32 bg-gradient-to-br from-brand-500 to-brand-700"></div>
             
             <div className="relative mt-8 mb-4 group cursor-pointer">
@@ -153,7 +165,7 @@ export default function ProfilePage() {
         <div className="w-full lg:w-2/3">
           
           {activeTab === "personal" && (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-8">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 sm:p-8">
               <div className="mb-6 pb-6 border-b border-slate-100">
                 <h2 className="text-xl font-bold text-slate-900">Personal Details</h2>
                 <p className="text-sm text-slate-500 mt-1">Update your basic profile information.</p>
@@ -358,7 +370,7 @@ export default function ProfilePage() {
           )}
 
           {activeTab === "security" && (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-8">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 sm:p-8">
               <div className="mb-6 pb-6 border-b border-slate-100">
                 <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
                  Change Password
@@ -400,7 +412,7 @@ export default function ProfilePage() {
           )}
 
           {activeTab === "notifications" && (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-8">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 sm:p-8">
               <div className="mb-6 pb-6 border-b border-slate-100">
                 <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
                   Notification Preferences

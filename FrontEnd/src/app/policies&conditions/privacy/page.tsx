@@ -151,7 +151,7 @@ export default function PrivacyPage() {
 
             <div className="flex items-center justify-center gap-2 text-xs md:text-sm text-slate-500 pt-2">
               <Clock className="h-4 w-4 text-emerald-600" />
-              <span>
+              <span suppressHydrationWarning>
                 Last updated : {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
               </span>
               <span className="mx-2 text-slate-300">•</span>

@@ -91,7 +91,8 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
 
 
   return (
-    <header className="h-13 sm:h-16 px-3 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 bg-white/95 backdrop-blur-md z-40 border-b border-slate-200">
+    <header className="h-16 sm:h-20 px-4 sm:px-6 lg:px-8 flex items-center sticky top-0 bg-white/95 backdrop-blur-md z-40 border-b border-slate-200">
+      <div className="w-full max-w-7xl mx-auto flex items-center justify-between gap-3">
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <button 
           className="lg:hidden p-1.5 -ml-1 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors shrink-0"
@@ -134,7 +135,7 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
 
           {/* Notifications Dropdown */}
           {showNotifications && (
-            <div className="fixed sm:absolute right-2 sm:right-0 left-2 sm:left-auto top-14 sm:top-auto sm:mt-2 w-auto sm:w-80 bg-white rounded-xl shadow-xl border border-slate-200 z-50 overflow-hidden transform origin-top-right transition-all animate-in fade-in zoom-in-95 duration-150">
+            <div className="fixed sm:absolute right-2 sm:right-0 left-2 sm:left-auto top-16 sm:top-auto sm:mt-2 w-auto sm:w-80 bg-white rounded-xl shadow-xl border border-slate-200 z-50 overflow-hidden transform origin-top-right transition-all animate-in fade-in zoom-in-95 duration-150">
               <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
                 <h3 className="font-bold text-xs text-slate-900">Notifications</h3>
                 <div className="flex gap-2">
@@ -214,6 +215,7 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
             </div>
           )}
         </div>
+      </div>
       </div>
     </header>
   );

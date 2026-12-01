@@ -263,7 +263,7 @@ export function Footer() {
         {/* Bottom Bar: Copyright & Socials */}
         <div className="pt-6 border-t border-slate-800/60 flex flex-col sm:flex-row items-center justify-between gap-4 text-[12px] text-slate-400">
           <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3 text-center sm:text-left">
-            <span>© {new Date().getFullYear()} Asia Softlab Virtual Academy (ASVA). All rights reserved.</span>
+            <span suppressHydrationWarning>© {new Date().getFullYear()} Asia Softlab Virtual Academy (ASVA). All rights reserved.</span>
             <span className="hidden sm:inline text-slate-600">•</span>
             <a 
               href="https://www.asiasoftlab.in" 

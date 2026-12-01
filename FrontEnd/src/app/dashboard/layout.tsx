@@ -28,10 +28,10 @@ export default function DashboardLayout({
     <div className="flex h-screen bg-slate-50 overflow-hidden font-sans">
       <DashboardSidebar />
       
-      <div className="flex-1 flex flex-col lg:ml-56 xl:ml-64 w-full min-w-0">
+      <div className="flex-1 flex flex-col lg:ml-56 xl:ml-64 min-w-0">
         <DashboardHeader onMenuClick={() => setIsMobileMenuOpen(true)} />
         
-        <main className="flex-1 overflow-y-auto p-3 sm:p-5 lg:p-6 w-full">
+        <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
           <div className="w-full max-w-7xl mx-auto">
             {children}
           </div>
