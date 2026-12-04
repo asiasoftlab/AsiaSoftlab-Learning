@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { UsersService } from '../../users/users.service';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { Request } from 'express';
+import { getOrFetchUserRole } from '../role-cache';
 
 export interface AuthenticatedRequest extends Request {
   user?: any;
@@ -29,13 +30,16 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException('User is not authenticated');
     }
 
-    const userProfile = await this.usersService.findById(user.uid);
+    const userRole = await getOrFetchUserRole(user.uid, async () => {
+      const userProfile = await this.usersService.findById(user.uid);
+      return userProfile?.role ?? null;
+    });
 
-    if (!userProfile) {
+    if (!userRole) {
       throw new ForbiddenException('User profile not found');
     }
 
-    const hasRole = requiredRoles.includes(userProfile.role);
+    const hasRole = requiredRoles.includes(userRole);
     if (!hasRole) {
       throw new ForbiddenException(`Require one of these roles: ${requiredRoles.join(', ')}`);
     }

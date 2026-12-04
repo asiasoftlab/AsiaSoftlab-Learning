@@ -38,43 +38,108 @@ export class AssessmentsRepository {
   async findAll(): Promise<Assessment[]> {
     try {
       const db = this.firebaseService.getFirestore();
-      const snapshot = await db.collection(this.collectionName).orderBy('createdAt', 'desc').get();
+      const snapshot = await this.firebaseService.measureQuery('findAll', this.collectionName, () =>
+        db.collection(this.collectionName).orderBy('createdAt', 'desc').get(),
+      );
 
       if (snapshot.empty) {
         return [];
       }
 
-      return snapshot.docs.map((doc) => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          title: data.title,
-          courseId: data.courseId,
-          courseTitle: data.courseTitle,
-          category: data.category,
-          description: data.description,
-          thumbnailUrl: data.thumbnailUrl,
-          thumbnailPublicId: data.thumbnailPublicId,
-          durationMinutes: data.durationMinutes || 30,
-          passingScore: data.passingScore || 70,
-          maxAttempts: data.maxAttempts || 3,
-          totalQuestions: data.totalQuestions || (data.questions ? data.questions.length : 0),
-          questions: data.questions || [],
-          status: data.status || 'Published',
-          userStatus: data.userStatus,
-          userScore: data.userScore,
-          userAttempts: data.userAttempts,
-          userProgress: data.userProgress,
-          lastAttemptedAt: data.lastAttemptedAt ? (typeof data.lastAttemptedAt.toDate === 'function' ? data.lastAttemptedAt.toDate() : new Date(data.lastAttemptedAt)) : undefined,
-          completedAt: data.completedAt ? (typeof data.completedAt.toDate === 'function' ? data.completedAt.toDate() : new Date(data.completedAt)) : undefined,
-          createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : (data.createdAt ? new Date(data.createdAt) : new Date()),
-          updatedAt: data.updatedAt?.toDate ? data.updatedAt.toDate() : (data.updatedAt ? new Date(data.updatedAt) : new Date()),
-        } as Assessment;
-      });
+      return snapshot.docs.map((doc) => this.mapDocToAssessment(doc));
     } catch (error: any) {
       console.error('FIREBASE FIND ALL ASSESSMENTS ERROR:', error);
       throw new InternalServerErrorException('Failed to retrieve assessments');
     }
+  }
+
+  async findAllSummaries(): Promise<Assessment[]> {
+    try {
+      const db = this.firebaseService.getFirestore();
+      const snapshot = await this.firebaseService.measureQuery(
+        'findAllSummaries',
+        this.collectionName,
+        () =>
+          db
+            .collection(this.collectionName)
+            .select(
+              'title',
+              'courseId',
+              'courseTitle',
+              'category',
+              'description',
+              'thumbnailUrl',
+              'durationMinutes',
+              'passingScore',
+              'maxAttempts',
+              'totalQuestions',
+              'status',
+              'userStatus',
+              'userScore',
+              'userAttempts',
+              'userProgress',
+              'lastAttemptedAt',
+              'completedAt',
+              'createdAt',
+              'updatedAt',
+            )
+            .orderBy('createdAt', 'desc')
+            .get(),
+      );
+
+      if (snapshot.empty) {
+        return [];
+      }
+
+      return snapshot.docs.map((doc) => this.mapDocToAssessment(doc));
+    } catch (error: any) {
+      console.error('FIREBASE FIND ALL ASSESSMENT SUMMARIES ERROR:', error);
+      throw new InternalServerErrorException('Failed to retrieve assessment summaries');
+    }
+  }
+
+  private mapDocToAssessment(doc: FirebaseFirestore.DocumentSnapshot): Assessment {
+    const data = doc.data()!;
+    return {
+      id: doc.id,
+      title: data.title,
+      courseId: data.courseId,
+      courseTitle: data.courseTitle,
+      category: data.category,
+      description: data.description,
+      thumbnailUrl: data.thumbnailUrl,
+      thumbnailPublicId: data.thumbnailPublicId,
+      durationMinutes: data.durationMinutes || 30,
+      passingScore: data.passingScore || 70,
+      maxAttempts: data.maxAttempts || 3,
+      totalQuestions: data.totalQuestions || (data.questions ? data.questions.length : 0),
+      questions: data.questions || [],
+      status: data.status || 'Published',
+      userStatus: data.userStatus,
+      userScore: data.userScore,
+      userAttempts: data.userAttempts,
+      userProgress: data.userProgress,
+      lastAttemptedAt: data.lastAttemptedAt
+        ? typeof data.lastAttemptedAt.toDate === 'function'
+          ? data.lastAttemptedAt.toDate()
+          : new Date(data.lastAttemptedAt)
+        : undefined,
+      completedAt: data.completedAt
+        ? typeof data.completedAt.toDate === 'function'
+          ? data.completedAt.toDate()
+          : new Date(data.completedAt)
+        : undefined,
+      createdAt: data.createdAt?.toDate
+        ? data.createdAt.toDate()
+        : data.createdAt
+        ? new Date(data.createdAt)
+        : new Date(),
+      updatedAt: data.updatedAt?.toDate
+        ? data.updatedAt.toDate()
+        : data.updatedAt
+        ? new Date(data.updatedAt)
+        : new Date(),
+    } as Assessment;
   }
 
   async findById(id: string): Promise<Assessment | null> {
@@ -212,9 +277,11 @@ export class AssessmentsRepository {
   async getSubmissionsByUserId(userId: string): Promise<AssessmentSubmission[]> {
     try {
       const db = this.firebaseService.getFirestore();
-      const snapshot = await db.collection(this.submissionsCollectionName)
-        .where('userId', '==', userId)
-        .get();
+      const snapshot = await this.firebaseService.measureQuery(
+        'getSubmissionsByUserId',
+        this.submissionsCollectionName,
+        () => db.collection(this.submissionsCollectionName).where('userId', '==', userId).get(),
+      );
       return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })) as AssessmentSubmission[];
     } catch (error: any) {
       console.error('FIREBASE GET USER SUBMISSIONS ERROR:', error);
@@ -283,7 +350,11 @@ export class AssessmentsRepository {
   async findCourseCertificatesByUserId(userId: string): Promise<any[]> {
     try {
       const db = this.firebaseService.getFirestore();
-      const snapshot = await db.collection('course_certificates').where('userId', '==', userId).get();
+      const snapshot = await this.firebaseService.measureQuery(
+        'findCourseCertificatesByUserId',
+        'course_certificates',
+        () => db.collection('course_certificates').where('userId', '==', userId).get(),
+      );
       return snapshot.docs.map((doc) => {
         const data = doc.data();
         return {

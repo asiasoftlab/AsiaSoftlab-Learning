@@ -11,6 +11,7 @@ import * as crypto from 'crypto';
 @Injectable()
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
+  private readonly inFlightPaymentProcessing = new Map<string, Promise<Enrollment | null>>();
 
   constructor(
     private readonly paymentsRepository: PaymentsRepository,
@@ -149,8 +150,14 @@ export class PaymentsService {
       );
     }
 
+    // Parallelize independent lookups (enrollment idempotency, course existence, order)
+    const [existingEnrollment, course, order] = await Promise.all([
+      this.paymentsRepository.findEnrollment(userId, dto.courseId),
+      this.coursesRepository.findById(dto.courseId),
+      this.paymentsRepository.findOrderByRazorpayId(dto.razorpay_order_id),
+    ]);
+
     // 1. Check if user is already enrolled (idempotency)
-    const existingEnrollment = await this.paymentsRepository.findEnrollment(userId, dto.courseId);
     if (existingEnrollment && existingEnrollment.status === 'active') {
       return {
         success: true,
@@ -160,7 +167,6 @@ export class PaymentsService {
       };
     }
 
-    const course = await this.coursesRepository.findById(dto.courseId);
     if (!course) {
       throw new NotFoundException('Course not found');
     }
@@ -173,27 +179,26 @@ export class PaymentsService {
     const isMatch = generatedSignature === dto.razorpay_signature;
 
     if (!isMatch) {
-      // Record failure on order
-      const orderToFail = await this.paymentsRepository.findOrderByRazorpayId(dto.razorpay_order_id);
-      if (orderToFail) {
-        await this.paymentsRepository.updateOrderStatus(
-          orderToFail.id,
-          'failed',
-          dto.razorpay_payment_id,
-          dto.razorpay_signature,
-        ).catch(console.error);
+      if (order) {
+        await this.paymentsRepository
+          .updateOrderStatus(order.id, 'failed', dto.razorpay_payment_id, dto.razorpay_signature)
+          .catch(console.error);
       }
 
       throw new BadRequestException('Payment verification failed: invalid signature');
     }
 
-    const order = await this.paymentsRepository.findOrderByRazorpayId(dto.razorpay_order_id);
     if (!order) {
-       throw new NotFoundException('Order not found');
+      throw new NotFoundException('Order not found');
     }
 
-    // Call processSuccessfulPayment to update status to paid and create enrollment
-    const enrollment = await this.processSuccessfulPayment(order.id, dto.razorpay_payment_id, dto.razorpay_signature);
+    // Call processSuccessfulPayment reusing already-fetched documents
+    const enrollment = await this.processSuccessfulPayment(
+      order.id,
+      dto.razorpay_payment_id,
+      dto.razorpay_signature,
+      { order, course, existingEnrollment },
+    );
 
     return {
       success: true,
@@ -202,63 +207,87 @@ export class PaymentsService {
     };
   }
 
-  async processSuccessfulPayment(orderId: string, paymentId?: string, signature?: string): Promise<Enrollment | null> {
-    let order = await this.paymentsRepository.findOrderById(orderId);
-    if (!order) {
-      order = await this.paymentsRepository.findOrderByRazorpayId(orderId);
-    }
-    if (!order) {
-      throw new NotFoundException('Order not found');
-    }
-
-    // 1. Mark order as paid
-    await this.paymentsRepository.updateOrderStatus(order.id, 'paid', paymentId, signature);
-
-    const course = await this.coursesRepository.findById(order.courseId);
-    if (!course) {
-      throw new NotFoundException('Course not found');
+  async processSuccessfulPayment(
+    orderId: string,
+    paymentId?: string,
+    signature?: string,
+    prefetched?: { order?: PaymentOrder; course?: any; existingEnrollment?: Enrollment | null },
+  ): Promise<Enrollment | null> {
+    const existingInFlight = this.inFlightPaymentProcessing.get(orderId);
+    if (existingInFlight) {
+      return existingInFlight;
     }
 
-    // 2. Check if user is already enrolled (idempotency at enrollment level)
-    const existingEnrollment = await this.paymentsRepository.findEnrollment(order.userId, course.id);
-    if (existingEnrollment && existingEnrollment.status === 'active') {
-      return existingEnrollment;
-    }
+    const processPromise = (async () => {
+      let order = prefetched?.order ?? (await this.paymentsRepository.findOrderById(orderId));
+      if (!order) {
+        order = await this.paymentsRepository.findOrderByRazorpayId(orderId);
+      }
+      if (!order) {
+        throw new NotFoundException('Order not found');
+      }
 
-    // 3. Create student enrollment
-    const studentName = order.studentDetails?.name || 'Student';
-    const studentEmail = order.studentDetails?.email || '';
-    const studentPhone = order.studentDetails?.phone || '';
+      // 1. Mark order as paid, and in parallel fetch course + enrollment if not prefetched
+      const [, course, existingEnrollment] = await Promise.all([
+        this.paymentsRepository.updateOrderStatus(order.id, 'paid', paymentId, signature),
+        prefetched?.course
+          ? Promise.resolve(prefetched.course)
+          : this.coursesRepository.findById(order.courseId),
+        prefetched?.existingEnrollment !== undefined
+          ? Promise.resolve(prefetched.existingEnrollment)
+          : this.paymentsRepository.findEnrollment(order.userId, order.courseId),
+      ]);
 
-    const enrollment: Enrollment = {
-      id: `${order.userId}_${course.id}`,
-      userId: order.userId,
-      courseId: course.id,
-      orderId: order.id,
-      paymentId: paymentId || order.razorpayPaymentId || '',
-      amount: order.amount,
-      currency: order.currency,
-      status: 'active',
-      studentName,
-      studentEmail,
-      studentPhone,
-      courseTitle: course.title,
-      courseThumbnailUrl: course.thumbnailUrl,
-      enrolledAt: new Date(),
-      updatedAt: new Date(),
-    };
+      if (!course) {
+        throw new NotFoundException('Course not found');
+      }
 
-    const created = await this.paymentsRepository.createEnrollment(enrollment);
+      // 2. Check if user is already enrolled (idempotency at enrollment level)
+      if (existingEnrollment && existingEnrollment.status === 'active') {
+        return existingEnrollment;
+      }
 
-    // 4. Increment course enrollment count
+      // 3. Create student enrollment
+      const studentName = order.studentDetails?.name || 'Student';
+      const studentEmail = order.studentDetails?.email || '';
+      const studentPhone = order.studentDetails?.phone || '';
+
+      const enrollment: Enrollment = {
+        id: `${order.userId}_${course.id}`,
+        userId: order.userId,
+        courseId: course.id,
+        orderId: order.id,
+        paymentId: paymentId || order.razorpayPaymentId || '',
+        amount: order.amount,
+        currency: order.currency,
+        status: 'active',
+        studentName,
+        studentEmail,
+        studentPhone,
+        courseTitle: course.title,
+        courseThumbnailUrl: course.thumbnailUrl,
+        enrolledAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      const created = await this.paymentsRepository.createEnrollment(enrollment);
+
+      // 4. Atomically increment course enrollment count
+      try {
+        await this.coursesRepository.incrementEnrollmentCount(course.id);
+      } catch (countError) {
+        console.error('Failed to increment enrollment count on course:', countError);
+      }
+
+      return created;
+    })();
+
+    this.inFlightPaymentProcessing.set(orderId, processPromise);
     try {
-      const newCount = (course.enrollmentCount || 0) + 1;
-      await this.coursesRepository.update(course.id, { enrollmentCount: newCount });
-    } catch (countError) {
-      console.error('Failed to increment enrollment count on course:', countError);
+      return await processPromise;
+    } finally {
+      this.inFlightPaymentProcessing.delete(orderId);
     }
-
-    return created;
   }
 
   async getOrderStatus(orderId: string) {
@@ -310,67 +339,87 @@ export class PaymentsService {
   }
 
   async getMyEnrollments(userId: string) {
-    let enrollments = await this.paymentsRepository.findEnrollmentsByUserId(userId);
-    
-    // Check if any paid orders are missing from the enrollments list and auto-enroll
-    const paidOrders = await this.paymentsRepository.findPaidOrdersByUserId(userId);
-    for (const pOrder of paidOrders) {
-      const alreadyInList = enrollments.some((e) => e.courseId === pOrder.courseId);
-      if (!alreadyInList && pOrder.courseId) {
-        const course = await this.coursesRepository.findById(pOrder.courseId);
-        const recoveredEnrollment: Enrollment = {
-          id: `${userId}_${pOrder.courseId}`,
-          userId,
-          courseId: pOrder.courseId,
-          orderId: pOrder.id,
-          paymentId: pOrder.razorpayPaymentId || '',
-          amount: pOrder.amount || 0,
-          currency: pOrder.currency || 'INR',
-          status: 'active',
-          studentName: pOrder.studentDetails?.name || 'Student',
-          studentEmail: pOrder.studentDetails?.email || '',
-          studentPhone: pOrder.studentDetails?.phone || '',
-          courseTitle: course?.title || 'Course',
-          courseThumbnailUrl: course?.thumbnailUrl || '',
-          enrolledAt: pOrder.createdAt || new Date(),
-          updatedAt: new Date(),
-        };
-        await this.paymentsRepository.createEnrollment(recoveredEnrollment);
-        enrollments.push(recoveredEnrollment);
-      }
-    }
-    
-    // Enrich with full course data and student progress if available
-    const enriched = await Promise.all(
-      enrollments.map(async (enr) => {
-        try {
-          const course = await this.coursesRepository.findById(enr.courseId);
-          const progData = await this.paymentsRepository.getCourseProgress(userId, enr.courseId);
-          const completedLessonIds: string[] = progData?.completedLessonIds || [];
-          const sortedLessons = course?.lessons ? [...course.lessons].sort((a, b) => (a.order || 0) - (b.order || 0)) : [];
-          const validCompleted = completedLessonIds.filter((id: string) => sortedLessons.some((l: any) => l.id === id));
-          const progressPercentage = sortedLessons.length > 0 ? Math.round((validCompleted.length / sortedLessons.length) * 100) : 0;
-          const nextLesson = sortedLessons.find((l: any) => !completedLessonIds.includes(l.id)) || (sortedLessons.length > 0 ? sortedLessons[sortedLessons.length - 1] : null);
+    // Fetch enrollments and paid orders in parallel
+    const [enrollments, paidOrders] = await Promise.all([
+      this.paymentsRepository.findEnrollmentsByUserId(userId),
+      this.paymentsRepository.findPaidOrdersByUserId(userId),
+    ]);
 
-          return {
-            ...enr,
-            course: course || null,
-            progress: progressPercentage,
-            completedLessonsCount: validCompleted.length,
-            totalLessonsCount: sortedLessons.length,
-            lastLessonTitle: nextLesson ? nextLesson.title : 'Course Completed',
-          };
-        } catch {
-          return {
-            ...enr,
-            course: null,
-            progress: 0,
-          };
-        }
-      }),
+    const enrolledCourseIds = new Set(enrollments.map((e) => e.courseId));
+    const missingOrders = paidOrders.filter(
+      (pOrder) => pOrder.courseId && !enrolledCourseIds.has(pOrder.courseId),
     );
 
-    return enriched;
+    // Pre-fetch courses for all enrollments + any missing orders in a single batched db.getAll()
+    const allCourseIds = [
+      ...new Set([
+        ...enrollments.map((e) => e.courseId),
+        ...missingOrders.map((o) => o.courseId),
+      ]),
+    ];
+
+    const [coursesMap, progressMap] = await Promise.all([
+      this.coursesRepository.findByIds(allCourseIds),
+      this.paymentsRepository.getCourseProgressBatch(userId, allCourseIds),
+    ]);
+
+    // Auto-recover any missing enrollments in parallel
+    if (missingOrders.length > 0) {
+      const recoveredList = await Promise.all(
+        missingOrders.map(async (pOrder) => {
+          const course = coursesMap.get(pOrder.courseId);
+          const recoveredEnrollment: Enrollment = {
+            id: `${userId}_${pOrder.courseId}`,
+            userId,
+            courseId: pOrder.courseId,
+            orderId: pOrder.id,
+            paymentId: pOrder.razorpayPaymentId || '',
+            amount: pOrder.amount || 0,
+            currency: pOrder.currency || 'INR',
+            status: 'active',
+            studentName: pOrder.studentDetails?.name || 'Student',
+            studentEmail: pOrder.studentDetails?.email || '',
+            studentPhone: pOrder.studentDetails?.phone || '',
+            courseTitle: course?.title || 'Course',
+            courseThumbnailUrl: course?.thumbnailUrl || '',
+            enrolledAt: pOrder.createdAt || new Date(),
+            updatedAt: new Date(),
+          };
+          await this.paymentsRepository.createEnrollment(recoveredEnrollment);
+          return recoveredEnrollment;
+        }),
+      );
+      enrollments.push(...recoveredList);
+    }
+
+    // Enrich using batched course & progress maps (zero per-enrollment DB queries)
+    return enrollments.map((enr) => {
+      const course = coursesMap.get(enr.courseId) || null;
+      const progData = progressMap.get(enr.courseId) || null;
+      const completedLessonIds: string[] = progData?.completedLessonIds || [];
+      const sortedLessons = course?.lessons
+        ? [...course.lessons].sort((a, b) => (a.order || 0) - (b.order || 0))
+        : [];
+      const validCompleted = completedLessonIds.filter((id: string) =>
+        sortedLessons.some((l: any) => l.id === id),
+      );
+      const progressPercentage =
+        sortedLessons.length > 0
+          ? Math.round((validCompleted.length / sortedLessons.length) * 100)
+          : 0;
+      const nextLesson =
+        sortedLessons.find((l: any) => !completedLessonIds.includes(l.id)) ||
+        (sortedLessons.length > 0 ? sortedLessons[sortedLessons.length - 1] : null);
+
+      return {
+        ...enr,
+        course,
+        progress: progressPercentage,
+        completedLessonsCount: validCompleted.length,
+        totalLessonsCount: sortedLessons.length,
+        lastLessonTitle: nextLesson ? nextLesson.title : 'Course Completed',
+      };
+    });
   }
 
   async getAllOrders() {

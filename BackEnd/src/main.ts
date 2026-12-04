@@ -1,10 +1,19 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import cookieParser from 'cookie-parser';
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 
 async function bootstrap() {
+  const logger = new Logger('Bootstrap');
+  const totalStart = performance.now();
+
+  const nestInitStart = performance.now();
   const app = await NestFactory.create(AppModule, { rawBody: true });
+  const nestInitMs = (performance.now() - nestInitStart).toFixed(2);
+  logger.log(`[STARTUP] NestJS initialization: ${nestInitMs} ms`);
+
+  // Enable NestJS graceful shutdown hooks (SIGINT, SIGTERM) for PM2 and production hosts
+  app.enableShutdownHooks();
 
   app.use(cookieParser());
   app.useGlobalPipes(
@@ -49,7 +58,14 @@ async function bootstrap() {
     credentials: true,
   });
 
-  await app.listen(process.env.PORT ?? 3001);
+  const listenStart = performance.now();
+  const port = process.env.PORT ?? 3001;
+  await app.listen(port);
+  const listenMs = (performance.now() - listenStart).toFixed(2);
+  const totalMs = (performance.now() - totalStart).toFixed(2);
+
+  logger.log(`[STARTUP] Application listening: ${listenMs} ms (port ${port})`);
+  logger.log(`[STARTUP] Total startup time: ${totalMs} ms`);
 }
 bootstrap();
 

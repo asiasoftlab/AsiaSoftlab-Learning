@@ -136,7 +136,7 @@ export class AssessmentsService {
     failed: number;
     averageScore: number;
   }> {
-    const list = await this.assessmentsRepository.findAll();
+    const list = await this.assessmentsRepository.findAllSummaries();
     const total = list.length;
     
     let completedCount = 0;
@@ -240,11 +240,14 @@ export class AssessmentsService {
     const userId = user?.id || user?.uid;
     if (!userId) return [];
 
-    const submissions = await this.assessmentsRepository.getSubmissionsByUserId(userId);
-    const passedSubmissions = submissions.filter((s) => s.passed);
+    // Parallelize submissions, assessment summaries (no questions), and course certificates
+    const [submissions, allAssessments, courseCerts] = await Promise.all([
+      this.assessmentsRepository.getSubmissionsByUserId(userId),
+      this.assessmentsRepository.findAllSummaries(),
+      this.assessmentsRepository.findCourseCertificatesByUserId(userId),
+    ]);
 
-    // Fetch assessments to enrich course titles and metadata
-    const allAssessments = await this.assessmentsRepository.findAll();
+    const passedSubmissions = submissions.filter((s) => s.passed);
     const assessmentMap = new Map(allAssessments.map((a) => [a.id, a]));
 
     const assessmentCerts = passedSubmissions.map((sub) => {
@@ -266,7 +269,6 @@ export class AssessmentsService {
       };
     });
 
-    const courseCerts = await this.assessmentsRepository.findCourseCertificatesByUserId(userId);
     const formattedCourseCerts = courseCerts.map((c) => ({
       id: c.id,
       courseId: c.courseId,

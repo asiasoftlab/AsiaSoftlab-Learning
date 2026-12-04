@@ -15,7 +15,11 @@ export class CourseProgressRepository {
     try {
       const db = this.firebaseService.getFirestore();
       const docId = `${userId}_${courseId}`;
-      const doc = await db.collection(this.progressCollection).doc(docId).get();
+      const doc = await this.firebaseService.measureQuery(
+        'findByUserAndCourse',
+        this.progressCollection,
+        () => db.collection(this.progressCollection).doc(docId).get(),
+      );
 
       if (!doc.exists) {
         return null;
@@ -73,20 +77,29 @@ export class CourseProgressRepository {
     try {
       const db = this.firebaseService.getFirestore();
       const docId = `${userId}_${courseId}`;
-      const doc = await db.collection(this.enrollmentsCollection).doc(docId).get();
+      const doc = await this.firebaseService.measureQuery(
+        'checkUserEnrollment',
+        this.enrollmentsCollection,
+        () => db.collection(this.enrollmentsCollection).doc(docId).get(),
+      );
 
       if (doc.exists && doc.data()?.status === 'active') {
         return true;
       }
 
       // Fallback check in orders collection
-      const orderSnapshot = await db
-        .collection(this.ordersCollection)
-        .where('userId', '==', userId)
-        .where('courseId', '==', courseId)
-        .where('status', '==', 'paid')
-        .limit(1)
-        .get();
+      const orderSnapshot = await this.firebaseService.measureQuery(
+        'checkUserEnrollmentFallback',
+        this.ordersCollection,
+        () =>
+          db
+            .collection(this.ordersCollection)
+            .where('userId', '==', userId)
+            .where('courseId', '==', courseId)
+            .where('status', '==', 'paid')
+            .limit(1)
+            .get(),
+      );
 
       return !orderSnapshot.empty;
     } catch (error: any) {

@@ -38,7 +38,16 @@ export class PaymentsRepository {
   async findOrderByRazorpayId(razorpayOrderId: string): Promise<PaymentOrder | null> {
     try {
       const db = this.firebaseService.getFirestore();
-      const snapshot = await db.collection(this.ordersCollection).where('razorpayOrderId', '==', razorpayOrderId).limit(1).get();
+      const snapshot = await this.firebaseService.measureQuery(
+        'findOrderByRazorpayId',
+        this.ordersCollection,
+        () =>
+          db
+            .collection(this.ordersCollection)
+            .where('razorpayOrderId', '==', razorpayOrderId)
+            .limit(1)
+            .get(),
+      );
       if (snapshot.empty) {
         return null;
       }
@@ -59,7 +68,9 @@ export class PaymentsRepository {
   async findOrderById(orderId: string): Promise<PaymentOrder | null> {
     try {
       const db = this.firebaseService.getFirestore();
-      const doc = await db.collection(this.ordersCollection).doc(orderId).get();
+      const doc = await this.firebaseService.measureQuery('findOrderById', this.ordersCollection, () =>
+        db.collection(this.ordersCollection).doc(orderId).get(),
+      );
       if (!doc.exists) {
         return null;
       }
@@ -133,7 +144,11 @@ export class PaymentsRepository {
     try {
       const db = this.firebaseService.getFirestore();
       const docId = `${userId}_${courseId}`;
-      const doc = await db.collection(this.enrollmentsCollection).doc(docId).get();
+      const doc = await this.firebaseService.measureQuery(
+        'findEnrollment',
+        this.enrollmentsCollection,
+        () => db.collection(this.enrollmentsCollection).doc(docId).get(),
+      );
       if (!doc.exists) {
         return null;
       }
@@ -153,7 +168,16 @@ export class PaymentsRepository {
   async findEnrollmentsByUserId(userId: string): Promise<Enrollment[]> {
     try {
       const db = this.firebaseService.getFirestore();
-      const snapshot = await db.collection(this.enrollmentsCollection).where('userId', '==', userId).where('status', '==', 'active').get();
+      const snapshot = await this.firebaseService.measureQuery(
+        'findEnrollmentsByUserId',
+        this.enrollmentsCollection,
+        () =>
+          db
+            .collection(this.enrollmentsCollection)
+            .where('userId', '==', userId)
+            .where('status', '==', 'active')
+            .get(),
+      );
 
       return snapshot.docs.map((doc) => {
         const data = doc.data();
@@ -218,11 +242,16 @@ export class PaymentsRepository {
   async findPaidOrdersByUserId(userId: string): Promise<PaymentOrder[]> {
     try {
       const db = this.firebaseService.getFirestore();
-      const snapshot = await db
-        .collection(this.ordersCollection)
-        .where('userId', '==', userId)
-        .where('status', '==', 'paid')
-        .get();
+      const snapshot = await this.firebaseService.measureQuery(
+        'findPaidOrdersByUserId',
+        this.ordersCollection,
+        () =>
+          db
+            .collection(this.ordersCollection)
+            .where('userId', '==', userId)
+            .where('status', '==', 'paid')
+            .get(),
+      );
 
       return snapshot.docs.map((doc) => {
         const data = doc.data();
@@ -241,10 +270,41 @@ export class PaymentsRepository {
   async getCourseProgress(userId: string, courseId: string): Promise<any> {
     try {
       const db = this.firebaseService.getFirestore();
-      const doc = await db.collection('course_progress').doc(`${userId}_${courseId}`).get();
+      const doc = await this.firebaseService.measureQuery('getCourseProgress', 'course_progress', () =>
+        db.collection('course_progress').doc(`${userId}_${courseId}`).get(),
+      );
       return doc.exists ? doc.data() : null;
     } catch {
       return null;
+    }
+  }
+
+  async getCourseProgressBatch(userId: string, courseIds: string[]): Promise<Map<string, any>> {
+    const result = new Map<string, any>();
+    const uniqueCourseIds = [...new Set(courseIds.filter(Boolean))];
+    if (uniqueCourseIds.length === 0) {
+      return result;
+    }
+
+    try {
+      const db = this.firebaseService.getFirestore();
+      const refs = uniqueCourseIds.map((courseId) =>
+        db.collection('course_progress').doc(`${userId}_${courseId}`),
+      );
+      const docs = await this.firebaseService.measureQuery(
+        'getCourseProgressBatch(getAll)',
+        'course_progress',
+        () => db.getAll(...refs),
+      );
+
+      docs.forEach((doc, index) => {
+        if (doc.exists) {
+          result.set(uniqueCourseIds[index], doc.data());
+        }
+      });
+      return result;
+    } catch {
+      return result;
     }
   }
 }

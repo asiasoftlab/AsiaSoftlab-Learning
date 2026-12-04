@@ -1,4 +1,5 @@
 import { Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { FieldValue } from 'firebase-admin/firestore';
 import { FirebaseService } from '../firebase/firebase.service';
 import { Course, CourseLesson } from './entities/course.entity';
 
@@ -37,7 +38,9 @@ export class CoursesRepository {
   async findAll(): Promise<Course[]> {
     try {
       const db = this.firebaseService.getFirestore();
-      const snapshot = await db.collection(this.collectionName).orderBy('createdAt', 'desc').get();
+      const snapshot = await this.firebaseService.measureQuery('findAll', this.collectionName, () =>
+        db.collection(this.collectionName).orderBy('createdAt', 'desc').get(),
+      );
       return snapshot.docs.map(doc => {
         const data = doc.data();
         return {
@@ -70,37 +73,82 @@ export class CoursesRepository {
   async findById(id: string): Promise<Course | null> {
     try {
       const db = this.firebaseService.getFirestore();
-      const doc = await db.collection(this.collectionName).doc(id).get();
+      const doc = await this.firebaseService.measureQuery('findById', this.collectionName, () =>
+        db.collection(this.collectionName).doc(id).get(),
+      );
 
       if (!doc.exists) {
         return null;
       }
 
-      const data = doc.data();
-      return {
-        id: doc.id,
-        title: data?.title,
-        description: data?.description,
-        category: data?.category,
-        level: data?.level,
-        price: data?.price,
-        originalPrice: data?.originalPrice,
-        thumbnailUrl: data?.thumbnailUrl,
-        thumbnailPublicId: data?.thumbnailPublicId,
-        status: data?.status,
-        totalDuration: data?.totalDuration,
-        averageRating: data?.averageRating || 0,
-        ratingCount: data?.ratingCount || 0,
-        enrollmentCount: data?.enrollmentCount || 0,
-        instructorId: data?.instructorId,
-        lessons: data?.lessons || [],
-        learningObjectives: data?.learningObjectives || [],
-        createdAt: data?.createdAt?.toDate(),
-        updatedAt: data?.updatedAt?.toDate(),
-      } as Course;
+      return this.mapDocToCourse(doc);
     } catch (error) {
       throw new InternalServerErrorException('Failed to retrieve course');
     }
+  }
+
+  async findByIds(ids: string[]): Promise<Map<string, Course>> {
+    const result = new Map<string, Course>();
+    const uniqueIds = [...new Set(ids.filter(Boolean))];
+    if (uniqueIds.length === 0) {
+      return result;
+    }
+
+    try {
+      const db = this.firebaseService.getFirestore();
+      const refs = uniqueIds.map((id) => db.collection(this.collectionName).doc(id));
+      const docs = await this.firebaseService.measureQuery('findByIds(getAll)', this.collectionName, () =>
+        db.getAll(...refs),
+      );
+
+      for (const doc of docs) {
+        if (doc.exists) {
+          result.set(doc.id, this.mapDocToCourse(doc));
+        }
+      }
+      return result;
+    } catch (error) {
+      throw new InternalServerErrorException('Failed to retrieve courses');
+    }
+  }
+
+  async incrementEnrollmentCount(courseId: string): Promise<void> {
+    try {
+      const db = this.firebaseService.getFirestore();
+      await this.firebaseService.measureQuery('incrementEnrollmentCount', this.collectionName, () =>
+        db.collection(this.collectionName).doc(courseId).update({
+          enrollmentCount: FieldValue.increment(1),
+          updatedAt: new Date(),
+        }),
+      );
+    } catch (error) {
+      throw new InternalServerErrorException('Failed to increment enrollment count');
+    }
+  }
+
+  private mapDocToCourse(doc: FirebaseFirestore.DocumentSnapshot): Course {
+    const data = doc.data();
+    return {
+      id: doc.id,
+      title: data?.title,
+      description: data?.description,
+      category: data?.category,
+      level: data?.level,
+      price: data?.price,
+      originalPrice: data?.originalPrice,
+      thumbnailUrl: data?.thumbnailUrl,
+      thumbnailPublicId: data?.thumbnailPublicId,
+      status: data?.status,
+      totalDuration: data?.totalDuration,
+      averageRating: data?.averageRating || 0,
+      ratingCount: data?.ratingCount || 0,
+      enrollmentCount: data?.enrollmentCount || 0,
+      instructorId: data?.instructorId,
+      lessons: data?.lessons || [],
+      learningObjectives: data?.learningObjectives || [],
+      createdAt: data?.createdAt?.toDate(),
+      updatedAt: data?.updatedAt?.toDate(),
+    } as Course;
   }
 
   async update(id: string, updateData: Partial<Course>): Promise<Course> {

@@ -170,12 +170,22 @@ export class CoursesService {
   }
 
   async getCourseProgress(courseId: string, user: any) {
-    const course = await this.findOne(courseId);
     const userId = user?.uid || user?.id;
     const isAdminOrInstructor = user?.role === 'admin' || user?.role === 'instructor';
-    const isFree = course.price === 0 || (course.price as any) === '0';
 
-    const isEnrolled = isAdminOrInstructor || isFree || (userId ? await this.courseProgressRepository.checkUserEnrollment(userId, courseId) : false);
+    // Parallelize independent reads (course, enrollment check, progress)
+    const [course, hasEnrollmentRecord, fetchedProgress] = await Promise.all([
+      this.findOne(courseId),
+      !isAdminOrInstructor && userId
+        ? this.courseProgressRepository.checkUserEnrollment(userId, courseId)
+        : Promise.resolve(false),
+      userId
+        ? this.courseProgressRepository.findByUserAndCourse(userId, courseId)
+        : Promise.resolve(null),
+    ]);
+
+    const isFree = course.price === 0 || (course.price as any) === '0';
+    const isEnrolled = isAdminOrInstructor || isFree || hasEnrollmentRecord;
 
     if (!isEnrolled) {
       return {
@@ -194,21 +204,18 @@ export class CoursesService {
 
     const sortedLessons = [...(course.lessons || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
 
-    let progress: CourseProgress | null = null;
-    if (userId) {
-      progress = await this.courseProgressRepository.findByUserAndCourse(userId, courseId);
-      if (!progress) {
-        progress = {
-          id: `${userId}_${courseId}`,
-          userId,
-          courseId,
-          completedLessonIds: [],
-          isCompleted: false,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        };
-        await this.courseProgressRepository.saveProgress(progress);
-      }
+    let progress: CourseProgress | null = fetchedProgress;
+    if (userId && !progress) {
+      progress = {
+        id: `${userId}_${courseId}`,
+        userId,
+        courseId,
+        completedLessonIds: [],
+        isCompleted: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      await this.courseProgressRepository.saveProgress(progress);
     }
 
     const completedLessonIds = progress?.completedLessonIds || [];
@@ -428,16 +435,28 @@ export class CoursesService {
   }
 
   async getCourseCertificate(courseId: string, user: any): Promise<CourseCertificate> {
-    const course = await this.findOne(courseId);
-    await this.checkAccessOrThrow(course, user);
-
     const userId = user?.uid || user?.id;
     if (!userId) {
       throw new ForbiddenException('Authentication required');
     }
 
+    const isAdminOrInstructor = user?.role === 'admin' || user?.role === 'instructor';
+
+    // Parallelize course, enrollment, and progress reads
+    const [course, hasEnrollmentRecord, progress] = await Promise.all([
+      this.findOne(courseId),
+      !isAdminOrInstructor
+        ? this.courseProgressRepository.checkUserEnrollment(userId, courseId)
+        : Promise.resolve(true),
+      this.courseProgressRepository.findByUserAndCourse(userId, courseId),
+    ]);
+
+    const isFree = course.price === 0 || (course.price as any) === '0';
+    if (!isAdminOrInstructor && !isFree && !hasEnrollmentRecord) {
+      throw new ForbiddenException('You must be enrolled in this course to access its lessons and materials');
+    }
+
     const sortedLessons = [...(course.lessons || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
-    const progress = await this.courseProgressRepository.findByUserAndCourse(userId, courseId);
 
     const allCompleted =
       sortedLessons.length > 0 &&
@@ -454,13 +473,46 @@ export class CoursesService {
   }
 
   async getLessonDocumentAccessUrl(courseId: string, lessonId: string, documentId: string, user: any) {
-    const course = await this.findOne(courseId);
-    await this.checkAccessOrThrow(course, user);
+    const userId = user?.uid || user?.id;
+    const isAdminOrInstructor = user?.role === 'admin' || user?.role === 'instructor';
 
-    // Verify sequential unlocking for the lesson containing the document
-    await this.checkLessonAccess(courseId, lessonId, user);
+    // Parallelize course lookup, enrollment check, and progress lookup in a single round-trip
+    const [course, hasEnrollmentRecord, progress] = await Promise.all([
+      this.findOne(courseId),
+      !isAdminOrInstructor && userId
+        ? this.courseProgressRepository.checkUserEnrollment(userId, courseId)
+        : Promise.resolve(false),
+      !isAdminOrInstructor && userId
+        ? this.courseProgressRepository.findByUserAndCourse(userId, courseId)
+        : Promise.resolve(null),
+    ]);
 
-    const lesson = course.lessons.find((l) => l.id === lessonId);
+    const isFree = course.price === 0 || (course.price as any) === '0';
+    if (!isAdminOrInstructor && !isFree) {
+      if (!userId) {
+        throw new ForbiddenException('Authentication required to access this course content');
+      }
+      if (!hasEnrollmentRecord) {
+        throw new ForbiddenException('You must be enrolled in this course to access its lessons and materials');
+      }
+    }
+
+    const sortedLessons = [...(course.lessons || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+    const lessonIdx = sortedLessons.findIndex((l) => l.id === lessonId);
+    if (lessonIdx === -1) {
+      throw new NotFoundException('Lesson not found in this course');
+    }
+
+    if (!isAdminOrInstructor && lessonIdx > 0) {
+      const prevLesson = sortedLessons[lessonIdx - 1];
+      if (!progress || !progress.completedLessonIds.includes(prevLesson.id)) {
+        throw new ForbiddenException(
+          `This lesson is locked. You must complete "${prevLesson.title}" first to unlock access.`,
+        );
+      }
+    }
+
+    const lesson = sortedLessons[lessonIdx];
     if (!lesson || !lesson.documents) throw new NotFoundException('Lesson or documents not found');
 
     const document = lesson.documents.find((d) => d.id === documentId);

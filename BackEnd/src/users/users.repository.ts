@@ -25,7 +25,9 @@ export class UsersRepository {
   async findById(id: string): Promise<User | null> {
     try {
       const db = this.firebaseService.getFirestore();
-      const doc = await db.collection(this.collectionName).doc(id).get();
+      const doc = await this.firebaseService.measureQuery('findById', this.collectionName, () =>
+        db.collection(this.collectionName).doc(id).get(),
+      );
       
       if (!doc.exists) {
         return null;
@@ -104,7 +106,9 @@ export class UsersRepository {
   async findAll(): Promise<User[]> {
     try {
       const db = this.firebaseService.getFirestore();
-      const snapshot = await db.collection(this.collectionName).orderBy('createdAt', 'desc').get();
+      const snapshot = await this.firebaseService.measureQuery('findAll', this.collectionName, () =>
+        db.collection(this.collectionName).orderBy('createdAt', 'desc').get(),
+      );
       return snapshot.docs.map(doc => {
         const data = doc.data();
         return {

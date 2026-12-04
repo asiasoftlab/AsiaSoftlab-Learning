@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { UsersRepository } from './users.repository';
 import { CreateUserDto } from './dto/create-user.dto';
 import { User } from './entities/user.entity';
+import { invalidateUserRoleCache } from '../auth/role-cache';
 
 @Injectable()
 export class UsersService {
@@ -33,10 +34,12 @@ export class UsersService {
   }
 
   async updateRole(id: string, role: string): Promise<void> {
-    return this.usersRepository.updateRole(id, role);
+    await this.usersRepository.updateRole(id, role);
+    invalidateUserRoleCache(id);
   }
 
   async delete(id: string): Promise<void> {
-    return this.usersRepository.delete(id);
+    await this.usersRepository.delete(id);
+    invalidateUserRoleCache(id);
   }
 }
